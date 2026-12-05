@@ -405,9 +405,27 @@ export class AuthService {
   }
 
   async markEmailAsVerified(userId: string): Promise<void> {
-    await this.prismaService.user.update({
-      where: { id: userId },
-      data: { isEmailVerified: true },
+    await this.prismaService.$transaction(async (tx) => {
+      const [verifiedUser] = await tx.user.updateManyAndReturn({
+        where: { id: userId, isEmailVerified: false },
+        data: { isEmailVerified: true },
+        select: { email: true },
+      });
+
+      if (!verifiedUser) {
+        await tx.user.findUniqueOrThrow({
+          where: { id: userId },
+          select: { id: true },
+        });
+        return;
+      }
+
+      await this.enqueueAuthEmailEvent(
+        OutboxEventType.AUTH_EMAIL_VERIFIED_CONFIRMATION,
+        verifiedUser.email,
+        {},
+        tx,
+      );
     });
   }
 
@@ -442,8 +460,9 @@ export class AuthService {
     type: OutboxEventType,
     to: string,
     payload: { code?: string; link?: string },
+    client: Prisma.TransactionClient = this.prismaService,
   ): Promise<void> {
-    await this.prismaService.outboxEvent.create({
+    await client.outboxEvent.create({
       data: {
         type,
         status: OutboxEventStatus.PENDING,

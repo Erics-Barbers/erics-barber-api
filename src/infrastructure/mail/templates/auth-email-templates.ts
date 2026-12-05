@@ -15,6 +15,15 @@ export function renderVerificationEmail(verificationLink: string): string {
   });
 }
 
+export function renderEmailVerifiedConfirmation(): string {
+  return renderBrandedEmail({
+    intro:
+      "Your email address is verified. Your Eric's Barbers account is ready to use.",
+    preheader: "Your Eric's Barbers email address has been verified.",
+    title: 'Your email is verified',
+  });
+}
+
 export function renderPasswordResetEmail(resetLink: string): string {
   return renderBrandedEmail({
     action: {

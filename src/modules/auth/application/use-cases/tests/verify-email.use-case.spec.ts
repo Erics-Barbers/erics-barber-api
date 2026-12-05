@@ -89,6 +89,7 @@ describe('VerifyEmailUseCase', () => {
       refreshToken: 'refresh-token',
       refreshMaxAgeSeconds: 43_200,
     });
+    expect(authService.markEmailAsVerified).toHaveBeenCalledWith('userId');
     expect(authService.createSession).toHaveBeenCalledWith(
       expect.objectContaining({
         refreshToken: 'hashed-refresh-token',
