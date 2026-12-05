@@ -118,6 +118,38 @@ describe('VerifyEmailUseCase', () => {
     expect(bookingService.linkGuestBookingsToUser).not.toHaveBeenCalled();
     expect(authService.createSession).not.toHaveBeenCalled();
   });
+
+  it('rejects an unreadable verification token before looking up the user', async () => {
+    tokenService.verifyToken.mockResolvedValue(null);
+
+    await expect(
+      verifyEmailUseCase.execute('invalid-or-expired-token', 'test-agent'),
+    ).rejects.toThrow(UnauthorizedException);
+
+    expect(authService.findUserByEmail).not.toHaveBeenCalled();
+    expect(authService.markEmailAsVerified).not.toHaveBeenCalled();
+    expect(authService.createSession).not.toHaveBeenCalled();
+  });
+
+  it('stops verification before linking bookings or creating a session when queuing fails', async () => {
+    tokenService.verifyToken.mockResolvedValue({
+      email: 'test@example.com',
+      tokenType: 'emailVerification',
+      iat: 0,
+      exp: 1,
+    });
+    authService.findUserByEmail.mockResolvedValue(createUser());
+    authService.markEmailAsVerified.mockRejectedValue(
+      new Error('Could not queue confirmation'),
+    );
+
+    await expect(
+      verifyEmailUseCase.execute('valid-token', 'test-agent'),
+    ).rejects.toThrow('Could not queue confirmation');
+    expect(bookingService.linkGuestBookingsToUser).not.toHaveBeenCalled();
+    expect(tokenService.issueTokens).not.toHaveBeenCalled();
+    expect(authService.createSession).not.toHaveBeenCalled();
+  });
 });
 
 function createUser(overrides: Partial<User> = {}): User {

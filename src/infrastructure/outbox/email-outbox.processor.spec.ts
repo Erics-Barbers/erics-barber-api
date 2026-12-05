@@ -269,6 +269,38 @@ describe('EmailOutboxProcessor', () => {
     });
   });
 
+  it('skips a stale confirmation when another worker has already reclaimed it', async () => {
+    const prismaService = createPrismaService();
+    const event = {
+      id: 'verification-confirmation-id',
+      attempts: 0,
+      payload: { to: 'customer@example.com' },
+      status: OutboxEventStatus.PROCESSING,
+      type: OutboxEventType.AUTH_EMAIL_VERIFIED_CONFIRMATION,
+      updatedAt: new Date('2026-08-01T09:00:00.000Z'),
+    };
+    prismaService.outboxEvent.findMany.mockResolvedValue([event]);
+    prismaService.outboxEvent.updateMany.mockResolvedValue({ count: 0 });
+    const processor = new EmailOutboxProcessor(
+      prismaService as never,
+      resendService as never,
+    );
+
+    await expect(
+      processor.processDueEvents(new Date('2026-08-01T09:30:00.000Z')),
+    ).resolves.toBe(0);
+    expect(prismaService.outboxEvent.updateMany).toHaveBeenCalledWith({
+      where: {
+        id: event.id,
+        status: event.status,
+        updatedAt: event.updatedAt,
+      },
+      data: { status: OutboxEventStatus.PROCESSING },
+    });
+    expect(resendService.sendEmail).not.toHaveBeenCalled();
+    expect(prismaService.outboxEvent.update).not.toHaveBeenCalled();
+  });
+
   it('marks failed email events for retry', async () => {
     const prismaService = createPrismaService();
     const event = {
