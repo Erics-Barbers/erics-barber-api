@@ -83,7 +83,14 @@ npm run start:dev
 
 ```bash
 npm run test
-npm run test:e2e
+```
+
+Run integration tests against a disposable PostgreSQL database. The verification suite exercises real database transactions and stubs Resend. Set `TEST_DATABASE_URL` to the disposable database and apply the current migrations before running the suite.
+
+```bash
+export TEST_DATABASE_URL=postgresql://user:password@localhost:5432/erics_barbers_e2e
+DATABASE_URL="$TEST_DATABASE_URL" npm run db:deploy
+npm run test:e2e -- --runInBand
 ```
 
 ### Deployment Health Checks

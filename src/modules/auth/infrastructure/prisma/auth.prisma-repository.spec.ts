@@ -349,6 +349,63 @@ describe('AuthService repository', () => {
     });
   });
 
+  it('queues a confirmation in the transaction that first verifies the email', async () => {
+    const updateManyAndReturn = jest
+      .fn()
+      .mockResolvedValue([{ email: 'customer@example.com' }]);
+    const create = jest.fn().mockResolvedValue({});
+    const tx = {
+      user: { updateManyAndReturn },
+      outboxEvent: { create },
+    };
+    const transaction = jest.fn((callback: (client: typeof tx) => unknown) =>
+      callback(tx),
+    );
+    const authService = new AuthService(
+      { $transaction: transaction } as never,
+      {} as never,
+    );
+
+    await authService.markEmailAsVerified('customer-id');
+
+    expect(transaction).toHaveBeenCalledTimes(1);
+    expect(updateManyAndReturn).toHaveBeenCalledWith({
+      where: { id: 'customer-id', isEmailVerified: false },
+      data: { isEmailVerified: true },
+      select: { email: true },
+    });
+    expect(create).toHaveBeenCalledTimes(1);
+    expect(create).toHaveBeenCalledWith({
+      data: {
+        type: OutboxEventType.AUTH_EMAIL_VERIFIED_CONFIRMATION,
+        status: OutboxEventStatus.PENDING,
+        payload: { to: 'customer@example.com' },
+      },
+    });
+  });
+
+  it('queues no confirmation when the customer is already verified', async () => {
+    const create = jest.fn();
+    const tx = {
+      user: {
+        updateManyAndReturn: jest.fn().mockResolvedValue([]),
+        findUniqueOrThrow: jest.fn().mockResolvedValue({ id: 'customer-id' }),
+      },
+      outboxEvent: { create },
+    };
+    const authService = new AuthService(
+      {
+        $transaction: (callback: (client: typeof tx) => unknown) =>
+          callback(tx),
+      } as never,
+      {} as never,
+    );
+
+    await authService.markEmailAsVerified('customer-id');
+
+    expect(create).not.toHaveBeenCalled();
+  });
+
   it('queues MFA code emails in the outbox', async () => {
     const outboxCreate = jest.fn().mockResolvedValue({});
     const authService = new AuthService(

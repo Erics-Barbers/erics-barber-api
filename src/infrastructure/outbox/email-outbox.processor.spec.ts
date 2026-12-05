@@ -7,6 +7,7 @@ describe('EmailOutboxProcessor', () => {
   const resendService = {
     sendEmail: jest.fn(),
   };
+  const acceptedEmail = { data: { id: 'resend-email-id' }, error: null };
 
   const createPrismaService = () => ({
     outboxEvent: {
@@ -64,7 +65,7 @@ describe('EmailOutboxProcessor', () => {
     prismaService.outboxEvent.findMany.mockResolvedValue([event]);
     prismaService.outboxEvent.updateMany.mockResolvedValue({ count: 1 });
     prismaService.outboxEvent.update.mockResolvedValue({});
-    resendService.sendEmail.mockResolvedValue(undefined);
+    resendService.sendEmail.mockResolvedValue(acceptedEmail);
 
     const processor = new EmailOutboxProcessor(
       prismaService as never,
@@ -79,6 +80,7 @@ describe('EmailOutboxProcessor', () => {
       'customer@example.com',
       'Booking Confirmation',
       expect.stringContaining('Booking confirmed'),
+      event.id,
     );
     expect(prismaService.outboxEvent.update).toHaveBeenCalledWith({
       where: { id: 'event-id' },
@@ -130,7 +132,7 @@ describe('EmailOutboxProcessor', () => {
       prismaService.outboxEvent.findMany.mockResolvedValue([event]);
       prismaService.outboxEvent.updateMany.mockResolvedValue({ count: 1 });
       prismaService.outboxEvent.update.mockResolvedValue({});
-      resendService.sendEmail.mockResolvedValue(undefined);
+      resendService.sendEmail.mockResolvedValue(acceptedEmail);
 
       const processor = new EmailOutboxProcessor(
         prismaService as never,
@@ -145,16 +147,19 @@ describe('EmailOutboxProcessor', () => {
         'customer@example.com',
         subject,
         expect.stringContaining(renderedTitle),
+        event.id,
       );
       expect(resendService.sendEmail).toHaveBeenCalledWith(
         'customer@example.com',
         subject,
         expect.stringContaining('35.00'),
+        event.id,
       );
       expect(resendService.sendEmail).toHaveBeenCalledWith(
         'customer@example.com',
         subject,
         expect.stringContaining('booking-id'),
+        event.id,
       );
       expect(processedCount).toBe(1);
     },
@@ -177,7 +182,7 @@ describe('EmailOutboxProcessor', () => {
     prismaService.outboxEvent.findMany.mockResolvedValue([event]);
     prismaService.outboxEvent.updateMany.mockResolvedValue({ count: 1 });
     prismaService.outboxEvent.update.mockResolvedValue({});
-    resendService.sendEmail.mockResolvedValue(undefined);
+    resendService.sendEmail.mockResolvedValue(acceptedEmail);
 
     const processor = new EmailOutboxProcessor(
       prismaService as never,
@@ -194,8 +199,106 @@ describe('EmailOutboxProcessor', () => {
       expect.stringContaining(
         'https://ui.example.test/email-verify?token=verification-token',
       ),
+      event.id,
     );
     expect(processedCount).toBe(1);
+  });
+
+  it('retries a returned Resend error with the same confirmation send key', async () => {
+    const prismaService = createPrismaService();
+    const event = {
+      id: 'verification-confirmation-id',
+      attempts: 0,
+      payload: { to: 'customer@example.com' },
+      status: OutboxEventStatus.PENDING,
+      type: OutboxEventType.AUTH_EMAIL_VERIFIED_CONFIRMATION,
+      updatedAt: new Date('2026-08-01T09:00:00.000Z'),
+    };
+    const firstAttempt = new Date('2026-08-01T09:30:00.000Z');
+    const secondAttempt = new Date('2026-08-01T09:32:00.000Z');
+    prismaService.outboxEvent.findMany
+      .mockResolvedValueOnce([event])
+      .mockResolvedValueOnce([
+        {
+          ...event,
+          attempts: 1,
+          status: OutboxEventStatus.FAILED,
+          updatedAt: firstAttempt,
+        },
+      ]);
+    prismaService.outboxEvent.updateMany.mockResolvedValue({ count: 1 });
+    prismaService.outboxEvent.update.mockResolvedValue({});
+    resendService.sendEmail
+      .mockResolvedValueOnce({ data: null, error: { message: 'Resend busy' } })
+      .mockResolvedValueOnce(acceptedEmail);
+
+    const processor = new EmailOutboxProcessor(
+      prismaService as never,
+      resendService as never,
+    );
+
+    await expect(processor.processDueEvents(firstAttempt)).resolves.toBe(0);
+    expect(prismaService.outboxEvent.update).toHaveBeenNthCalledWith(1, {
+      where: { id: event.id },
+      data: {
+        attempts: { increment: 1 },
+        availableAt: secondAttempt,
+        lastError: 'Resend busy',
+        status: OutboxEventStatus.FAILED,
+      },
+    });
+
+    await expect(processor.processDueEvents(secondAttempt)).resolves.toBe(1);
+    expect(resendService.sendEmail).toHaveBeenCalledTimes(2);
+    expect(resendService.sendEmail).toHaveBeenCalledWith(
+      'customer@example.com',
+      'Your Email Is Verified',
+      expect.stringContaining('Your email is verified'),
+      event.id,
+    );
+    expect(resendService.sendEmail.mock.calls[0]).toEqual(
+      resendService.sendEmail.mock.calls[1],
+    );
+    expect(prismaService.outboxEvent.update).toHaveBeenNthCalledWith(2, {
+      where: { id: event.id },
+      data: {
+        lastError: null,
+        processedAt: expect.any(Date) as Date,
+        status: OutboxEventStatus.PROCESSED,
+      },
+    });
+  });
+
+  it('skips a stale confirmation when another worker has already reclaimed it', async () => {
+    const prismaService = createPrismaService();
+    const event = {
+      id: 'verification-confirmation-id',
+      attempts: 0,
+      payload: { to: 'customer@example.com' },
+      status: OutboxEventStatus.PROCESSING,
+      type: OutboxEventType.AUTH_EMAIL_VERIFIED_CONFIRMATION,
+      updatedAt: new Date('2026-08-01T09:00:00.000Z'),
+    };
+    prismaService.outboxEvent.findMany.mockResolvedValue([event]);
+    prismaService.outboxEvent.updateMany.mockResolvedValue({ count: 0 });
+    const processor = new EmailOutboxProcessor(
+      prismaService as never,
+      resendService as never,
+    );
+
+    await expect(
+      processor.processDueEvents(new Date('2026-08-01T09:30:00.000Z')),
+    ).resolves.toBe(0);
+    expect(prismaService.outboxEvent.updateMany).toHaveBeenCalledWith({
+      where: {
+        id: event.id,
+        status: event.status,
+        updatedAt: event.updatedAt,
+      },
+      data: { status: OutboxEventStatus.PROCESSING },
+    });
+    expect(resendService.sendEmail).not.toHaveBeenCalled();
+    expect(prismaService.outboxEvent.update).not.toHaveBeenCalled();
   });
 
   it('marks failed email events for retry', async () => {

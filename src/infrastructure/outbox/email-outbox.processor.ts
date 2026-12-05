@@ -10,6 +10,7 @@ import {
   renderBookingUpdatedEmail,
 } from 'src/infrastructure/mail/templates/booking-email-templates';
 import {
+  renderEmailVerifiedConfirmation,
   renderMfaCodeEmail,
   renderPasswordResetEmail,
   renderVerificationEmail,
@@ -18,6 +19,12 @@ import {
 const MAX_ATTEMPTS = 5;
 const BATCH_SIZE = 20;
 const STALE_PROCESSING_MINUTES = 10;
+const AUTH_EMAIL_EVENT_TYPES = new Set<OutboxEventType>([
+  OutboxEventType.AUTH_VERIFICATION_EMAIL,
+  OutboxEventType.AUTH_EMAIL_VERIFIED_CONFIRMATION,
+  OutboxEventType.AUTH_PASSWORD_RESET_EMAIL,
+  OutboxEventType.AUTH_MFA_CODE_EMAIL,
+]);
 
 type BookingEmailPayload = {
   appointmentDate: string;
@@ -67,9 +74,7 @@ export class EmailOutboxProcessor {
         attempts: { lt: MAX_ATTEMPTS },
         type: {
           in: [
-            OutboxEventType.AUTH_VERIFICATION_EMAIL,
-            OutboxEventType.AUTH_PASSWORD_RESET_EMAIL,
-            OutboxEventType.AUTH_MFA_CODE_EMAIL,
+            ...AUTH_EMAIL_EVENT_TYPES,
             OutboxEventType.BOOKING_CONFIRMATION_EMAIL,
             OutboxEventType.BOOKING_UPDATED_EMAIL,
             OutboxEventType.BOOKING_CANCELLED_EMAIL,
@@ -99,6 +104,7 @@ export class EmailOutboxProcessor {
         where: {
           id: event.id,
           status: event.status,
+          updatedAt: event.updatedAt,
         },
         data: { status: OutboxEventStatus.PROCESSING },
       });
@@ -106,7 +112,7 @@ export class EmailOutboxProcessor {
       if (claim.count === 0) continue;
 
       try {
-        await this.sendEmail(event.type, event.payload);
+        await this.sendEmail(event.type, event.payload, event.id);
         await this.prismaService.outboxEvent.update({
           where: { id: event.id },
           data: {
@@ -139,7 +145,7 @@ export class EmailOutboxProcessor {
     return processedCount;
   }
 
-  private async sendBookingEmail(type: OutboxEventType, payload: unknown) {
+  private getBookingEmailContent(type: OutboxEventType, payload: unknown) {
     const emailPayload = this.parseBookingEmailPayload(payload);
     const templateInput = {
       appointmentDate: new Date(emailPayload.appointmentDate),
@@ -150,7 +156,7 @@ export class EmailOutboxProcessor {
       status: emailPayload.status,
     };
 
-    const subject = this.getSubject(type);
+    const subject = this.getBookingEmailSubject(type);
     const html =
       type === OutboxEventType.BOOKING_CONFIRMATION_EMAIL
         ? renderBookingConfirmationEmail(templateInput)
@@ -158,33 +164,60 @@ export class EmailOutboxProcessor {
           ? renderBookingUpdatedEmail(templateInput)
           : renderBookingCancelledEmail(templateInput);
 
-    await this.resendService.sendEmail(emailPayload.to, subject, html);
+    return { to: emailPayload.to, subject, html };
   }
 
-  private async sendAuthEmail(type: OutboxEventType, payload: unknown) {
-    const emailPayload = this.parseAuthEmailPayload(payload);
-    const subject = this.getSubject(type);
-    const html =
-      type === OutboxEventType.AUTH_VERIFICATION_EMAIL
-        ? renderVerificationEmail(emailPayload.link ?? '')
-        : type === OutboxEventType.AUTH_PASSWORD_RESET_EMAIL
-          ? renderPasswordResetEmail(emailPayload.link ?? '')
-          : renderMfaCodeEmail(emailPayload.code ?? '');
+  private getAuthEmailContent(type: OutboxEventType, payload: unknown) {
+    const { code, link, to } = this.parseAuthEmailPayload(payload);
 
-    await this.resendService.sendEmail(emailPayload.to, subject, html);
-  }
-
-  private async sendEmail(type: OutboxEventType, payload: unknown) {
-    if (
-      type === OutboxEventType.AUTH_VERIFICATION_EMAIL ||
-      type === OutboxEventType.AUTH_PASSWORD_RESET_EMAIL ||
-      type === OutboxEventType.AUTH_MFA_CODE_EMAIL
-    ) {
-      await this.sendAuthEmail(type, payload);
-      return;
+    switch (type) {
+      case OutboxEventType.AUTH_VERIFICATION_EMAIL:
+        return {
+          to,
+          subject: 'Verify Your Email',
+          html: renderVerificationEmail(link ?? ''),
+        };
+      case OutboxEventType.AUTH_EMAIL_VERIFIED_CONFIRMATION:
+        return {
+          to,
+          subject: 'Your Email Is Verified',
+          html: renderEmailVerifiedConfirmation(),
+        };
+      case OutboxEventType.AUTH_PASSWORD_RESET_EMAIL:
+        return {
+          to,
+          subject: 'Reset Your Password',
+          html: renderPasswordResetEmail(link ?? ''),
+        };
+      case OutboxEventType.AUTH_MFA_CODE_EMAIL:
+        return {
+          to,
+          subject: "Your Eric's Barbers login code",
+          html: renderMfaCodeEmail(code ?? ''),
+        };
+      default:
+        throw new Error(`Unsupported auth email event type: ${type}`);
     }
+  }
 
-    await this.sendBookingEmail(type, payload);
+  private async sendEmail(
+    type: OutboxEventType,
+    payload: unknown,
+    eventId: string,
+  ) {
+    const { to, subject, html } = AUTH_EMAIL_EVENT_TYPES.has(type)
+      ? this.getAuthEmailContent(type, payload)
+      : this.getBookingEmailContent(type, payload);
+
+    const { error } = await this.resendService.sendEmail(
+      to,
+      subject,
+      html,
+      eventId,
+    );
+    if (error) {
+      throw new Error(error.message);
+    }
   }
 
   private parseBookingEmailPayload(payload: unknown): BookingEmailPayload {
@@ -229,19 +262,7 @@ export class EmailOutboxProcessor {
     };
   }
 
-  private getSubject(type: OutboxEventType) {
-    if (type === OutboxEventType.AUTH_VERIFICATION_EMAIL) {
-      return 'Verify Your Email';
-    }
-
-    if (type === OutboxEventType.AUTH_PASSWORD_RESET_EMAIL) {
-      return 'Reset Your Password';
-    }
-
-    if (type === OutboxEventType.AUTH_MFA_CODE_EMAIL) {
-      return "Your Eric's Barbers login code";
-    }
-
+  private getBookingEmailSubject(type: OutboxEventType) {
     if (type === OutboxEventType.BOOKING_CONFIRMATION_EMAIL) {
       return 'Booking Confirmation';
     }
