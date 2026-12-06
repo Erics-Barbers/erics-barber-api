@@ -1,5 +1,5 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { IsOptional, IsString } from 'class-validator';
+import { IsEmail, IsOptional, IsString } from 'class-validator';
 
 export class UpdateBarberDto {
   @ApiProperty({
@@ -10,4 +10,14 @@ export class UpdateBarberDto {
   @IsOptional()
   @IsString()
   readonly phone?: string;
+
+  @ApiProperty({
+    type: String,
+    format: 'email',
+    nullable: true,
+    required: false,
+  })
+  @IsOptional()
+  @IsEmail()
+  readonly publicEmail?: string | null;
 }

@@ -38,6 +38,7 @@ model Barber {
   displayName   String    @unique
   isActive      Boolean   @default(true)
   phone         String    @unique
+  publicEmail   String?
   createdAt     DateTime  @default(now())
   deactivatedAt DateTime?
 

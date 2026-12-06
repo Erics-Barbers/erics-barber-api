@@ -138,6 +138,7 @@ export async function resetAndSeedAutomationData(
         userId: fixtureIds.userBarberEric,
         displayName: 'Automation Eric',
         phone: '+447900100001',
+        publicEmail: 'eric.bookings@example.test',
         isActive: true,
       },
       {
@@ -145,6 +146,7 @@ export async function resetAndSeedAutomationData(
         userId: fixtureIds.userBarberSam,
         displayName: 'Automation Sam',
         phone: '+447900100002',
+        publicEmail: 'sam.bookings@example.test',
         isActive: true,
       },
     ],

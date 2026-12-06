@@ -162,6 +162,7 @@ export class AuthService {
           data: {
             displayName: `Deleted barber ${user.barber.id}`,
             phone: `deleted-${user.barber.id}`,
+            publicEmail: null,
             isActive: false,
             deactivatedAt: deletedAt,
           },

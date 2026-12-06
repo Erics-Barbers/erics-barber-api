@@ -10,6 +10,10 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { Role } from 'src/common/constants/role.enum';
+import {
+  CurrentUser,
+  CurrentUserRole,
+} from 'src/common/decorators/current-user.decorator';
 import { Roles } from 'src/common/decorators/roles.decorator';
 import { AuthGuard } from 'src/common/guards/auth.guard';
 import { RolesGuard } from 'src/common/guards/roles.guard';
@@ -29,7 +33,10 @@ import {
   ApiOperation,
   ApiTags,
 } from '@nestjs/swagger';
-import { BarberResponseDto } from './dto/barber-response.dto';
+import {
+  BarberResponseDto,
+  PublicBarberResponseDto,
+} from './dto/barber-response.dto';
 import { MessageResponseDto } from 'src/common/dto/http-response.dto';
 
 @ApiTags('Barbers')
@@ -45,22 +52,40 @@ export class BarbersController {
 
   @HttpCode(200)
   @ApiOperation({ summary: 'List active barbers available for booking' })
-  @ApiOkResponse({ type: BarberResponseDto, isArray: true })
+  @ApiOkResponse({ type: PublicBarberResponseDto, isArray: true })
   @Get('')
   async getBarbers() {
     const barbers = await this.getBarbersUseCase.execute();
     return barbers;
   }
 
+  @ApiOperation({
+    summary: 'List all private barber profiles as an administrator',
+  })
+  @ApiBearerAuth()
+  @ApiOkResponse({ type: BarberResponseDto, isArray: true })
+  @Get('admin')
+  @UseGuards(AuthGuard, RolesGuard)
+  @Roles(Role.Admin)
+  getAdminBarbers() {
+    return this.getBarbersUseCase.executeForAdmin();
+  }
+
   @HttpCode(200)
+  @ApiOperation({
+    summary: 'Read a private barber profile as its owner or an administrator',
+  })
   @ApiBearerAuth()
   @ApiOkResponse({ type: BarberResponseDto })
   @Get(':id')
   @UseGuards(AuthGuard, RolesGuard)
-  @Roles(Role.Admin, Role.Customer, Role.Barber)
-  async getBarberDetails(@Param() dto: GetBarberDto) {
-    const barber = await this.getBarberUseCase.execute(dto.id);
-    return barber;
+  @Roles(Role.Admin, Role.Barber)
+  async getBarberDetails(
+    @Param() dto: GetBarberDto,
+    @CurrentUser() userId: string,
+    @CurrentUserRole() role: Role,
+  ) {
+    return this.getBarberUseCase.execute(dto.id, userId, role);
   }
 
   @HttpCode(201)
