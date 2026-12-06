@@ -8,4 +8,8 @@ export class GetBarbersUseCase {
   async execute() {
     return await this.barbersService.getAllBarbers();
   }
+
+  executeForAdmin() {
+    return this.barbersService.getAllBarberProfiles();
+  }
 }

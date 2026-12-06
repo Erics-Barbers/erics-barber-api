@@ -236,7 +236,7 @@ describe('AuthService repository', () => {
     jest.useRealTimers();
   });
 
-  it('deactivates barber profiles when soft-deleting barber accounts', async () => {
+  it('clears public contact data when soft-deleting barber accounts', async () => {
     const deactivatedAt = new Date('2026-06-26T12:00:00.000Z');
     jest.useFakeTimers().setSystemTime(deactivatedAt);
     const updateBarber = jest.fn().mockResolvedValue({});
@@ -282,6 +282,7 @@ describe('AuthService repository', () => {
       data: {
         displayName: 'Deleted barber barber-id',
         phone: 'deleted-barber-id',
+        publicEmail: null,
         isActive: false,
         deactivatedAt,
       },

@@ -139,16 +139,22 @@
           "phone": {
             "type": "string"
           },
+          "publicEmail": {
+            "format": "email",
+            "nullable": true,
+            "type": "string"
+          },
           "userId": {
             "type": "string"
           }
         },
         "required": [
           "id",
-          "userId",
           "displayName",
-          "isActive",
           "phone",
+          "publicEmail",
+          "userId",
+          "isActive",
           "createdAt"
         ],
         "type": "object"
@@ -352,8 +358,8 @@
             "type": "string"
           },
           "email": {
-            "description": "Barber's email address",
-            "example": "eric@barbershop-luton.com",
+            "description": "Barber's public contact email address",
+            "example": "eric@example.com",
             "type": "string"
           },
           "name": {
@@ -618,6 +624,31 @@
         ],
         "type": "object"
       },
+      "PublicBarberResponseDto": {
+        "properties": {
+          "displayName": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "phone": {
+            "type": "string"
+          },
+          "publicEmail": {
+            "format": "email",
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "displayName",
+          "phone",
+          "publicEmail"
+        ],
+        "type": "object"
+      },
       "RefreshTokenResponseDto": {
         "properties": {
           "accessToken": {
@@ -777,6 +808,11 @@
           "phone": {
             "description": "Barber's phone number",
             "example": "+44 7907882325",
+            "type": "string"
+          },
+          "publicEmail": {
+            "format": "email",
+            "nullable": true,
             "type": "string"
           }
         },
@@ -1400,7 +1436,7 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "$ref": "#/components/schemas/BarberResponseDto"
+                    "$ref": "#/components/schemas/PublicBarberResponseDto"
                   },
                   "type": "array"
                 }
@@ -1565,6 +1601,7 @@
             "bearer": []
           }
         ],
+        "summary": "Read a private barber profile as its owner or an administrator",
         "tags": [
           "Barbers"
         ]
@@ -1608,6 +1645,36 @@
             "bearer": []
           }
         ],
+        "tags": [
+          "Barbers"
+        ]
+      }
+    },
+    "/barbers/admin": {
+      "get": {
+        "operationId": "BarbersController_getAdminBarbers",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/BarberResponseDto"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List all private barber profiles as an administrator",
         "tags": [
           "Barbers"
         ]
