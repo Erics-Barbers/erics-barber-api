@@ -2,6 +2,7 @@ import 'dotenv/config';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient } from '../src/generated/prisma/client';
 import { DayOfWeek, Role } from '../src/generated/prisma/enums';
+import { seedAdminAccounts } from '../src/modules/auth/infrastructure/prisma/seed-admin-accounts';
 import {
   demoBarbers,
   demoServices,
@@ -100,6 +101,7 @@ async function seedBarbers() {
 }
 
 async function main() {
+  await prisma.$transaction((tx) => seedAdminAccounts(tx));
   await seedServices();
   await seedBarbers();
   console.log('Seeded booking demo services, barbers, and availability.');

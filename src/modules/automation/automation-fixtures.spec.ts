@@ -3,6 +3,7 @@ import {
   automationFixtureAccounts,
   resetAndSeedAutomationData,
 } from './automation-fixtures';
+import { Role } from 'src/generated/prisma/enums';
 
 function delegate() {
   return {
@@ -12,7 +13,13 @@ function delegate() {
 }
 
 describe('automation fixtures', () => {
+  afterEach(() => jest.restoreAllMocks());
+
   it('clears mutable data and installs the versioned customer baseline', async () => {
+    jest.replaceProperty(process, 'env', {
+      ...process.env,
+      ADMIN_EMAIL_ALLOWLIST: 'owner@example.test',
+    });
     const tx = {
       barber: delegate(),
       barberAvailabilityException: delegate(),
@@ -25,7 +32,20 @@ describe('automation fixtures', () => {
       outboxEvent: delegate(),
       service: delegate(),
       session: delegate(),
-      user: delegate(),
+      user: {
+        ...delegate(),
+        findMany: jest
+          .fn()
+          .mockResolvedValueOnce([{ id: 'configured-admin' }])
+          .mockResolvedValueOnce([
+            {
+              email: 'owner@example.test',
+              role: Role.ADMIN,
+              isEmailVerified: true,
+              deletedAt: null,
+            },
+          ]),
+      },
     };
 
     const fixtures = await resetAndSeedAutomationData(
@@ -39,6 +59,19 @@ describe('automation fixtures', () => {
     }
     expect(tx.service.createMany).toHaveBeenCalledTimes(1);
     expect(tx.user.createMany).toHaveBeenCalledTimes(1);
+    expect(tx.user.deleteMany).toHaveBeenCalledWith({
+      where: { id: { notIn: ['configured-admin'] } },
+    });
+    for (const model of [
+      tx.session,
+      tx.mfa,
+      tx.mfaChallenge,
+      tx.externalAccount,
+    ]) {
+      expect(model.deleteMany).toHaveBeenCalledWith({
+        where: { userId: { notIn: ['configured-admin'] } },
+      });
+    }
     expect(tx.barber.createMany).toHaveBeenCalledTimes(1);
     expect(tx.barberAvailabilityRule.createMany).toHaveBeenCalledTimes(1);
     expect(tx.booking.createMany).toHaveBeenCalledTimes(1);

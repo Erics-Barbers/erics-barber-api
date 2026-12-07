@@ -135,6 +135,14 @@ Browser authentication continues through the Next.js BFF and HttpOnly cookies. T
 
 - See [docs/authentication.md](docs/authentication.md) for the current auth architecture, token types, refresh rotation, logout behavior, rate limits, and MFA status.
 
+### Seeded administrator accounts
+
+Set `ADMIN_EMAIL_ALLOWLIST` to a comma-separated list of approved addresses in the API's local `.env` and in the corresponding Railway API environment. Admin access requires an active, verified account with the admin role and an email on that environment's list. An empty list disables admin access.
+
+Run `npm run db:admin:seed` against the intended database to create the listed accounts. The local booking seed and the isolated test fixture reset also provision allowlisted admins. The test reset preserves existing allowlisted admin accounts and their authentication records.
+
+Seeded accounts start without a password. The account owner sets their initial password through the staff password-reset flow with email delivery enabled. Running the seed again preserves existing admin credentials and refuses to promote an existing customer or barber account.
+
 ## Contributing
 
 Pull requests are welcome! For major changes, please open an issue first to discuss what you would like to change.

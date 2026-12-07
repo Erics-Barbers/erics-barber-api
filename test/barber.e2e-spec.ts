@@ -1,5 +1,9 @@
 import { randomUUID } from 'node:crypto';
-import { INestApplication, ValidationPipe } from '@nestjs/common';
+import {
+  ForbiddenException,
+  INestApplication,
+  ValidationPipe,
+} from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import * as request from 'supertest';
 import type { App } from 'supertest/types';
@@ -23,6 +27,7 @@ describe('Barber profiles (e2e)', () => {
       name,
       email: `${name}.${fixture}@example.test`,
       role,
+      isEmailVerified: true,
     };
   }
 
@@ -32,6 +37,7 @@ describe('Barber profiles (e2e)', () => {
   const newBarber = createUser('new-barber', Role.Barber);
   const customer = createUser('customer', Role.Customer);
   const admin = createUser('admin', Role.Admin);
+  const unlistedAdmin = createUser('unlisted-admin', Role.Admin);
   const users = [
     barber,
     otherBarber,
@@ -39,6 +45,7 @@ describe('Barber profiles (e2e)', () => {
     newBarber,
     customer,
     admin,
+    unlistedAdmin,
   ];
   const publicProfile = {
     id: `public-${fixture}`,
@@ -70,6 +77,10 @@ describe('Barber profiles (e2e)', () => {
         'Set TEST_DATABASE_URL to a disposable, migrated PostgreSQL database.',
       );
     }
+    jest.replaceProperty(process, 'env', {
+      ...process.env,
+      ADMIN_EMAIL_ALLOWLIST: admin.email,
+    });
     const module = await Test.createTestingModule({
       imports: [AppModule],
     }).compile();
@@ -103,6 +114,7 @@ describe('Barber profiles (e2e)', () => {
       });
     } finally {
       await app?.close();
+      jest.restoreAllMocks();
     }
   });
 
@@ -156,7 +168,8 @@ describe('Barber profiles (e2e)', () => {
   });
 
   it('lets admins read every property of any barber profile', async () => {
-    const header = await bearer(admin);
+    const { accessToken } = await tokenService.issueTokens(admin);
+    const header = `Bearer ${accessToken}`;
     const response = await request(app.getHttpServer())
       .get(`/barbers/${inactiveId}`)
       .set('Authorization', header)
@@ -189,6 +202,16 @@ describe('Barber profiles (e2e)', () => {
         userId: barber.id,
       }),
     );
+  });
+
+  it('denies admin sign-in and private reads for an email outside the allowlist', async () => {
+    await expect(tokenService.issueTokens(unlistedAdmin)).rejects.toThrow(
+      ForbiddenException,
+    );
+    await request(app.getHttpServer())
+      .get('/barbers/admin')
+      .set('Authorization', await bearer(unlistedAdmin))
+      .expect(403);
   });
 
   it('requires an admin for the private barber list', async () => {

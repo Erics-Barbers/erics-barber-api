@@ -5,6 +5,8 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { Request } from 'express';
+import { Role } from 'src/common/constants/role.enum';
+import { assertAllowedAdmin } from 'src/config/admin-access';
 import { PrismaService } from 'src/infrastructure/prisma/prisma.service';
 import { TokenService } from 'src/modules/auth/infrastructure/services/jwt.service';
 
@@ -40,11 +42,14 @@ export class OptionalAuthGuard implements CanActivate {
 
     const user = await this.prismaService.user.findFirst({
       where: { id: payload.sub, deletedAt: null },
-      select: { id: true },
+      select: { email: true, role: true, isEmailVerified: true },
     });
 
     if (!user) {
       throw new UnauthorizedException('Invalid or expired token');
+    }
+    if (payload.role === Role.Admin) {
+      assertAllowedAdmin(user);
     }
 
     request.user = { ...payload, sub: payload.sub };

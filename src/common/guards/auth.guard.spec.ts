@@ -39,7 +39,7 @@ describe('AuthGuard', () => {
 
     expect(prismaService.user.findFirst).toHaveBeenCalledWith({
       where: { id: 'user-id', deletedAt: null },
-      select: { id: true },
+      select: { email: true, role: true, isEmailVerified: true },
     });
   });
 });
