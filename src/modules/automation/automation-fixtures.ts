@@ -1,4 +1,6 @@
+import { getAdminEmails } from 'src/config/admin-access';
 import type { Prisma } from 'src/generated/prisma/client';
+import { seedAdminAccounts } from '../auth/infrastructure/prisma/seed-admin-accounts';
 import {
   BookingStatus,
   DayOfWeek,
@@ -42,18 +44,32 @@ export async function resetAndSeedAutomationData(
   passwordHash: string,
   now = new Date(),
 ) {
+  const adminEmails = getAdminEmails();
+  const admins = await tx.user.findMany({
+    where: {
+      role: Role.ADMIN,
+      email: { in: adminEmails, mode: 'insensitive' },
+      isEmailVerified: true,
+      deletedAt: null,
+    },
+    select: { id: true },
+  });
+  const adminIds = admins.map(({ id }) => id);
+  const resetAuthRecords = { userId: { notIn: adminIds } };
+
   await tx.bookingCreationIdempotency.deleteMany();
   await tx.booking.deleteMany();
   await tx.outboxEvent.deleteMany();
-  await tx.session.deleteMany();
-  await tx.mfaChallenge.deleteMany();
-  await tx.mfa.deleteMany();
-  await tx.externalAccount.deleteMany();
+  await tx.session.deleteMany({ where: resetAuthRecords });
+  await tx.mfaChallenge.deleteMany({ where: resetAuthRecords });
+  await tx.mfa.deleteMany({ where: resetAuthRecords });
+  await tx.externalAccount.deleteMany({ where: resetAuthRecords });
   await tx.barberAvailabilityException.deleteMany();
   await tx.barberAvailabilityRule.deleteMany();
   await tx.barber.deleteMany();
   await tx.service.deleteMany();
-  await tx.user.deleteMany();
+  await tx.user.deleteMany({ where: { id: { notIn: adminIds } } });
+  await seedAdminAccounts(tx, adminEmails);
 
   await tx.service.createMany({
     data: [

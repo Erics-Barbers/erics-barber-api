@@ -15,6 +15,7 @@
     "db:deploy": "npx prisma migrate deploy",
     "format": "prettier --write \"src/**/*.ts\" \"test/**/*.ts\"",
     "format:prisma": "npx prisma format",
+    "db:admin:seed": "ts-node -r tsconfig-paths/register scripts/seed-admin.ts",
     "db:booking:seed": "ts-node -r tsconfig-paths/register scripts/seed-booking-dev.ts",
     "db:booking:reset": "ts-node -r tsconfig-paths/register scripts/reset-booking-dev.ts",
     "db:booking:reseed": "npm run db:booking:reset && npm run db:booking:seed",

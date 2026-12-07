@@ -1,5 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
+import { Role } from 'src/common/constants/role.enum';
+import { assertAllowedAdmin } from 'src/config/admin-access';
 
 // Token payloads and result types
 export type AuthTokenType =
@@ -48,6 +50,7 @@ export interface UserTokenInfo {
   id: string;
   email: string;
   role?: string | null;
+  isEmailVerified?: boolean;
 }
 
 export type AuthTokenPayload =
@@ -105,6 +108,10 @@ export class TokenService {
     user: UserTokenInfo,
     options: { rememberMe?: boolean } = {},
   ): Promise<TokenPair> {
+    if (user.role === Role.Admin) {
+      assertAllowedAdmin(user);
+    }
+
     const refreshExpiresIn = options.rememberMe
       ? REFRESH_TOKEN_TTL.persistent
       : REFRESH_TOKEN_TTL.transient;
