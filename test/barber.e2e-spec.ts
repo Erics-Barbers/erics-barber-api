@@ -35,6 +35,12 @@ describe('Barber profiles (e2e)', () => {
   const otherBarber = createUser('other-barber', Role.Barber);
   const inactiveBarber = createUser('inactive-barber', Role.Barber);
   const newBarber = createUser('new-barber', Role.Barber);
+  const defaultBarber = createUser('default-barber', Role.Barber);
+  const nullEmailBarber = createUser('null-email-barber', Role.Barber);
+  const deletedBarber = {
+    ...createUser('deleted-barber', Role.Barber),
+    deletedAt: new Date(),
+  };
   const customer = createUser('customer', Role.Customer);
   const admin = createUser('admin', Role.Admin);
   const unlistedAdmin = createUser('unlisted-admin', Role.Admin);
@@ -43,6 +49,9 @@ describe('Barber profiles (e2e)', () => {
     otherBarber,
     inactiveBarber,
     newBarber,
+    defaultBarber,
+    nullEmailBarber,
+    deletedBarber,
     customer,
     admin,
     unlistedAdmin,
@@ -57,6 +66,7 @@ describe('Barber profiles (e2e)', () => {
     id: `legacy-${fixture}`,
     displayName: `Legacy barber ${fixture}`,
     phone: `+4479002-${fixture}`,
+    publicEmail: otherBarber.email,
   };
   const inactiveId = `inactive-${fixture}`;
   const detailPath = `/barbers/${publicProfile.id}`;
@@ -99,6 +109,7 @@ describe('Barber profiles (e2e)', () => {
           userId: inactiveBarber.id,
           displayName: `Inactive barber ${fixture}`,
           phone: `+4479003-${fixture}`,
+          publicEmail: inactiveBarber.email,
           isActive: false,
           createdAt,
           deactivatedAt,
@@ -127,10 +138,9 @@ describe('Barber profiles (e2e)', () => {
     expect(profiles.find(({ id }) => id === publicProfile.id)).toEqual(
       publicProfile,
     );
-    expect(profiles.find(({ id }) => id === legacyProfile.id)).toEqual({
-      ...legacyProfile,
-      publicEmail: null,
-    });
+    expect(profiles.find(({ id }) => id === legacyProfile.id)).toEqual(
+      legacyProfile,
+    );
     expect(profiles.find(({ id }) => id === inactiveId)).toBeUndefined();
   });
 
@@ -181,7 +191,7 @@ describe('Barber profiles (e2e)', () => {
       displayName: `Inactive barber ${fixture}`,
       isActive: false,
       phone: `+4479003-${fixture}`,
-      publicEmail: null,
+      publicEmail: inactiveBarber.email,
       createdAt: createdAt.toISOString(),
       deactivatedAt: deactivatedAt.toISOString(),
     });
@@ -265,11 +275,96 @@ describe('Barber profiles (e2e)', () => {
       .put(path)
       .set('Authorization', header)
       .send({ publicEmail: null })
+      .expect(400);
+
+    await request(app.getHttpServer())
+      .put(path)
+      .set('Authorization', header)
+      .send({ phone: created.phone })
       .expect(200);
 
     const updated = await prisma.barber.findUniqueOrThrow({
       where: { id: created.id },
     });
-    expect(updated.publicEmail).toBeNull();
+    expect(updated.publicEmail).toBe(email);
+
+    const replacement = `updated-bookings.${fixture}@example.test`;
+    await request(app.getHttpServer())
+      .put(path)
+      .set('Authorization', header)
+      .send({ publicEmail: replacement })
+      .expect(200);
+    expect(
+      await prisma.barber.findUniqueOrThrow({ where: { id: created.id } }),
+    ).toEqual(expect.objectContaining({ publicEmail: replacement }));
   });
+
+  it.each([
+    ['omitted', defaultBarber, undefined],
+    ['null', nullEmailBarber, null],
+  ] as const)(
+    'persists the sign-up email when the public email is %s',
+    async (_label, user, email) => {
+      await request(app.getHttpServer())
+        .post('/barbers')
+        .set('Authorization', await bearer(admin))
+        .send({
+          barberId: user.id,
+          name: user.id,
+          phone: `phone-${user.id}`,
+          email,
+        })
+        .expect(201);
+
+      const created = await prisma.barber.findUniqueOrThrow({
+        where: { userId: user.id },
+      });
+      expect(created.publicEmail).toBe(user.email);
+
+      // The published address is a snapshot, not a live account-email fallback.
+      await prisma.user.update({
+        where: { id: user.id },
+        data: { email: `changed.${user.email}` },
+      });
+      const response = await request(app.getHttpServer())
+        .get('/barbers')
+        .expect(200);
+      expect(response.body).toContainEqual({
+        id: created.id,
+        displayName: created.displayName,
+        phone: created.phone,
+        publicEmail: user.email,
+      });
+    },
+  );
+
+  it.each(['invalid-email', '', '   '])(
+    'rejects an explicitly invalid creation email %j without using the default',
+    async (email) => {
+      await request(app.getHttpServer())
+        .post('/barbers')
+        .set('Authorization', await bearer(admin))
+        .send({
+          barberId: newBarber.id,
+          name: 'Invalid',
+          phone: 'invalid',
+          email,
+        })
+        .expect(400);
+    },
+  );
+
+  it.each([`missing-${fixture}`, deletedBarber.id])(
+    'does not resolve a fallback from missing or deleted account %s',
+    async (barberId) => {
+      await request(app.getHttpServer())
+        .post('/barbers')
+        .set('Authorization', await bearer(admin))
+        .send({ barberId, name: barberId, phone: barberId })
+        .expect(404);
+      expect(
+        await prisma.barber.findUnique({ where: { userId: barberId } }),
+      ).toBeNull();
+    },
+  );
 });

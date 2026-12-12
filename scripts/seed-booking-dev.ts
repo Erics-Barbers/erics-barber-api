@@ -77,6 +77,7 @@ async function seedBarbers() {
         displayName: barber.displayName,
         isActive: true,
         phone: barber.phone,
+        publicEmail: user.email,
         userId: user.id,
       },
     });
@@ -101,17 +102,17 @@ async function seedBarbers() {
 }
 
 async function main() {
-  await prisma.$transaction((tx) => seedAdminAccounts(tx));
-  await seedServices();
-  await seedBarbers();
-  console.log('Seeded booking demo services, barbers, and availability.');
+  try {
+    await prisma.$transaction((tx) => seedAdminAccounts(tx));
+    await seedServices();
+    await seedBarbers();
+    console.log('Seeded booking demo services, barbers, and availability.');
+  } finally {
+    await prisma.$disconnect();
+  }
 }
 
-main()
-  .catch((error) => {
-    console.error(error);
-    process.exitCode = 1;
-  })
-  .finally(async () => {
-    await prisma.$disconnect();
-  });
+void main().catch((error) => {
+  console.error(error);
+  process.exitCode = 1;
+});

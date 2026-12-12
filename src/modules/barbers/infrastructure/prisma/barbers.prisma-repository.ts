@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from 'src/infrastructure/prisma/prisma.service';
 import { CreateBarberDto } from '../../presentation/dto/create-barber.dto';
 import { UpdateBarberDto } from '../../presentation/dto/update-barber.dto';
@@ -28,11 +28,21 @@ export class BarbersService {
   }
 
   async createBarber(dto: CreateBarberDto) {
+    let publicEmail = dto.email;
+    if (publicEmail == null) {
+      const user = await this.prismaService.user.findUnique({
+        where: { id: dto.barberId, deletedAt: null },
+        select: { email: true },
+      });
+      if (!user) throw new NotFoundException('Barber account not found');
+      publicEmail = user.email;
+    }
+
     await this.prismaService.barber.create({
       data: {
         displayName: dto.name,
         phone: dto.phone,
-        publicEmail: dto.email,
+        publicEmail,
         user: { connect: { id: dto.barberId } },
       },
     });

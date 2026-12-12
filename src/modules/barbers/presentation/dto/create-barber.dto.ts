@@ -1,5 +1,5 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { IsEmail, IsString } from 'class-validator';
+import { IsEmail, IsOptional, IsString } from 'class-validator';
 
 export class CreateBarberDto {
   @ApiProperty({
@@ -18,10 +18,16 @@ export class CreateBarberDto {
 
   @ApiProperty({
     example: 'eric@example.com',
-    description: "Barber's public contact email address",
+    type: String,
+    format: 'email',
+    required: false,
+    nullable: true,
+    description:
+      "Barber's public contact email address. Defaults to the linked account's sign-up email when omitted or null.",
   })
+  @IsOptional()
   @IsEmail()
-  readonly email!: string;
+  readonly email?: string | null;
 
   @ApiProperty({
     example: '+44 7907882325',
