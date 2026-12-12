@@ -358,8 +358,10 @@
             "type": "string"
           },
           "email": {
-            "description": "Barber's public contact email address",
+            "description": "Barber's public contact email address. Defaults to the linked account's sign-up email when omitted or null.",
             "example": "eric@example.com",
+            "format": "email",
+            "nullable": true,
             "type": "string"
           },
           "name": {
@@ -376,7 +378,6 @@
         "required": [
           "barberId",
           "name",
-          "email",
           "phone"
         ],
         "type": "object"
@@ -811,8 +812,8 @@
             "type": "string"
           },
           "publicEmail": {
+            "description": "Public contact email. Omit to keep the existing address; null and empty addresses are not allowed.",
             "format": "email",
-            "nullable": true,
             "type": "string"
           }
         },
