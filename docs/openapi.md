@@ -19,7 +19,20 @@ Generation does not connect to the placeholder database. `openapi:check` exits u
 
 Installing the repository dependencies runs the `prepare` script and activates the tracked Husky hooks. Before each commit, `.husky/pre-commit` runs `npm run openapi:check`.
 
-If the canonical contract is stale, the command exits unsuccessfully and Git rejects the commit. Run `npm run openapi:generate`, review and stage `openapi/openapi.json`, then commit again. CI should continue to run `npm run openapi:check` as the authoritative shared check because local hooks can be skipped or may not yet be installed.
+If the canonical contract is stale, the command exits unsuccessfully and Git rejects the commit. Run `npm run openapi:generate`, review and stage `openapi/openapi.json`, then commit again. Local hooks can be skipped or may not be installed, so CI remains the authoritative shared check.
+
+## CI drift check
+
+`.github/workflows/openapi-contract.yml` runs `npm run openapi:check` on pull requests, on pushes to `main`, and on manual dispatch. The workflow installs the locked dependencies, generates the Prisma client, and fails when the committed document differs from what the current controllers and DTOs produce.
+
+### Remediating a failed check
+
+1. Run `npm run openapi:generate` locally.
+2. Review the resulting `openapi/openapi.json` diff for unintended contract changes.
+3. Commit `openapi/openapi.json` with the controller or DTO change that caused the drift.
+4. Re-run `npm run openapi:check` and push the updated commit.
+
+Do not hand-edit `openapi/openapi.json` and do not bypass the check. After an accepted contract change also synchronize and regenerate affected client repositories.
 
 After an accepted contract change, copy the canonical document to the web client and regenerate its client:
 
@@ -34,7 +47,7 @@ Mobile client generation will consume the same canonical document when its API l
 
 ## Mobile 1.0 booking coverage
 
-The contract includes public service/barber discovery, availability, guest and authenticated booking creation, secure-reference guest lookup and management, authenticated booking history and management, and the existing account endpoints. Native refresh-token transport remains part of ticket A3 rather than being described prematurely here.
+The contract includes public service/barber discovery, availability, guest and authenticated booking creation, secure-reference guest lookup and management, authenticated booking history and management, and the existing account endpoints. Native refresh-token transport remains part of ticket A4 rather than being described prematurely here.
 
 Booking creation requires `Idempotency-Key`, a client-generated UUID v4. The key represents one normalized submission in either the authenticated-user scope or normalized guest-email scope. Completed intents are retained for 24 hours:
 
